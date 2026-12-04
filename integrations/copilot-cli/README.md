@@ -9,12 +9,19 @@ file operation. It never blocks a tool call, parses shell commands, or executes
 a command from hook input. The hook disables background fetches and reads only
 Git state already on disk.
 
-Install the agent-signage Python package first, then install this plugin:
+Install the agent-signage Python package first, then register the Hermes Labs
+marketplace and install the plugin:
 
 ```bash
 python3 -m pip install --upgrade git+https://github.com/roli-lpci/agent-signage.git
-copilot plugin install roli-lpci/agent-signage:integrations/copilot-cli
+copilot plugin marketplace add roli-lpci/agent-signage
+copilot plugin install agent-signage@hermes-labs
 ```
+
+If the `hermes-labs` marketplace is already registered, refresh it with
+`copilot plugin marketplace update hermes-labs`. If the older catalog installed
+the Claude Code plugin in Copilot, run `copilot plugin uninstall agent-signage`,
+then install `agent-signage@hermes-labs` again.
 
 In a new Copilot CLI session, run `/plugin list` to confirm the plugin is
 enabled. Copilot CLI hooks run only when hooks are enabled for the session and

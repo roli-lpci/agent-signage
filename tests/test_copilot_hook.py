@@ -102,3 +102,19 @@ def test_plugin_uses_native_copilot_posttooluse_schema():
     assert hook["matcher"] == "^(view|edit|create)$"
     assert hook["exec"] == "agent-signage-copilot-hook"
     assert hook["timeoutSec"] == 5
+
+
+def test_marketplace_selects_the_native_copilot_hook():
+    catalog = json.loads((ROOT / ".github/plugin/marketplace.json").read_text())
+    assert catalog["name"] == "hermes-labs"
+    [entry] = catalog["plugins"]
+    assert entry["name"] == "agent-signage"
+    plugin = (ROOT / entry["source"]).resolve()
+    assert plugin == (ROOT / "integrations/copilot-cli").resolve()
+    hooks = json.loads((plugin / "com.github.copilot/hooks/hooks.json").read_text())
+    assert "postToolUse" in hooks["hooks"]
+
+    readme = (plugin / "README.md").read_text()
+    assert "copilot plugin marketplace add roli-lpci/agent-signage" in readme
+    assert "copilot plugin marketplace update hermes-labs" in readme
+    assert "copilot plugin install agent-signage@hermes-labs" in readme

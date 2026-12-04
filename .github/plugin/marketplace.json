@@ -1,0 +1,12 @@
+{
+  "name": "hermes-labs",
+  "description": "Hermes Labs plugins for GitHub Copilot CLI.",
+  "owner": {"name": "Hermes Labs"},
+  "plugins": [
+    {
+      "name": "agent-signage",
+      "source": "./integrations/copilot-cli",
+      "description": "Report local Git facts after successful file operations."
+    }
+  ]
+}
