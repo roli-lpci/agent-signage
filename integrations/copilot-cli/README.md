@@ -31,3 +31,32 @@ This integration is maintained by Hermes Labs. The package and plugin are
 open-source contributions from the Hermes Labs maintainers; the hook is a
 deterministic local check, not an autonomous reviewer or a guarantee that a
 file operation is correct.
+
+## How often will I see a gap warning?
+
+The first edit after a teammate pushes can stay quiet. The hook compares
+your branch with the last upstream commit Git knows about locally. It never
+fetches. An unchanged gap warns once per session. A new session can repeat
+the warning, and a fetch that changes the gap can trigger another warning
+in the same session.
+
+In a [two-repository test](../../tests/test_copilot_hook.py), one new commit
+went unseen until a manual fetch. The next edit warned once and the repeat
+edit stayed quiet. After a second upstream commit, a fresh session still
+reported one commit behind. Fetching again changed the warning to two.
+
+To see whether your own reading is stale, run the first command before and
+after your usual fetch on a branch with an upstream.
+
+```bash
+git rev-list --count 'HEAD..@{upstream}'
+git fetch
+git rev-list --count 'HEAD..@{upstream}'
+```
+
+The [earlier survey](../../evals/metrics-0.1.2.json) detected all 16
+checkouts known to be behind their local tracking refs. It didn't measure
+how often those refs differ from the server or how often users see warnings.
+
+To reproduce the synthetic Copilot events after [development setup](../../CONTRIBUTING.md),
+run `pytest tests/test_copilot_hook.py -k gap_across_fetches_and_sessions`.

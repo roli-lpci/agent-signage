@@ -118,3 +118,40 @@ def test_marketplace_selects_the_native_copilot_hook():
     assert "copilot plugin marketplace add roli-lpci/agent-signage" in readme
     assert "copilot plugin marketplace update hermes-labs" in readme
     assert "copilot plugin install agent-signage@hermes-labs" in readme
+
+
+def test_gap_across_fetches_and_sessions(repo, tmp_path, monkeypatch):
+    """Exercise the Copilot adapter against two local Git repositories."""
+    clone = tmp_path / "reader"
+    subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True)
+
+    def edit(session):
+        with (clone / "seed.txt").open("a") as stream:
+            stream.write("edit\n")
+        return copilot_hook.run(json.dumps({
+            "sessionId": session, "cwd": str(clone), "toolName": "edit",
+            "toolArgs": {"path": "seed.txt"}, "toolResult": {"resultType": "success"},
+        }))
+
+    def advance():
+        subprocess.run(["git", "commit", "--allow-empty", "-qm", "advance"], cwd=repo, check=True)
+
+    def fetch():
+        subprocess.run(["git", "fetch", "-q", "origin"], cwd=clone, check=True)
+
+    monkeypatch.setenv("AGENT_SIGNAGE_NO_FETCH", "0")
+    assert edit("one") is None
+    assert os.environ["AGENT_SIGNAGE_NO_FETCH"] == "1"
+    advance()
+    assert edit("one") is None  # Local origin/main still matches HEAD.
+    fetch()
+    assert "1 commit(s) behind origin/main" in edit("one")["additionalContext"]
+    assert edit("one") is None
+    assert "1 commit(s) behind origin/main" in edit("two")["additionalContext"]
+    advance()
+    assert "1 commit(s) behind origin/main" in edit("three")["additionalContext"]
+    fetch()
+    assert "2 commit(s) behind origin/main" in edit("three")["additionalContext"]
+    assert edit("three") is None
+    subprocess.run(["git", "merge", "--ff-only", "origin/main"], cwd=clone, check=True)
+    assert edit("three") is None
