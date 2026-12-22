@@ -479,6 +479,10 @@ It runs `gh` itself, in a fixed order that a caller cannot reassemble wrongly:
    changed after step 2.
 6. **Read the body back** with `gh pr view --json body` and require exact equality.
 
+Add `--draft` to `pr-create` to open the pull request as a draft. Every check above still runs,
+and step 6 also requires GitHub to report `isDraft`. If it does not, the publisher exits 4 and
+leaves the pull request as it is. It never converts one between draft and ready.
+
 Issue comments use the same order. `gh issue comment` can only edit "the last comment of the
 current user", not a concrete comment, so both comment operations go through `gh api` with the
 body on stdin (`-F body=@-`) and read back the concrete comment ID:
@@ -507,7 +511,7 @@ Success is claimed only after step 6.
 | `1` | Artifact rejected — no mutating `gh` child was started; edit preservation may make one read-only view call |
 | `2` | Input or usage rejected — no `gh` child was started |
 | `3` | A `gh` child failed; its exit status and stderr are reported, not swallowed. On `pr-edit` or `issue-comment-edit` a failed read-only pre-read exits here too, and no update was attempted |
-| `4` | `gh` succeeded but the published body could not be verified as the checked bytes |
+| `4` | `gh` succeeded but the published body could not be verified as the checked bytes, or a `--draft` pull request was not read back as a draft |
 
 Exits 3 and 4 say plainly what is true: the pull request or comment may exist, nothing was
 reverted, and this is not a successful publication.
