@@ -45,7 +45,7 @@ def gh(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_GH_STORE", str(store))
     for name in ("FAKE_GH_FAIL", "FAKE_GH_NO_URL", "FAKE_GH_VIEW_BODY", "FAKE_GH_VIEW_FAIL",
                  "FAKE_GH_MUTATE_PATH", "FAKE_GH_LOGIN", "FAKE_GH_COMMENT_LOGIN",
-                 "FAKE_GH_COMMENT_ISSUE_URL"):
+                 "FAKE_GH_COMMENT_ISSUE_URL", "FAKE_GH_IGNORE_DRAFT"):
         monkeypatch.delenv(name, raising=False)
 
     class Gh:
@@ -263,6 +263,79 @@ def test_create_sends_the_checked_bytes_and_verifies_the_readback(tmp_path, gh, 
     # The path is never handed to gh; only the bytes are.
     assert str(path) not in json.dumps(send["argv"])
     assert "PUBLISHED" in printed and "matched byte for byte" in printed
+
+
+DECLARED = {"kind": "contribution", "oversight": "active"}
+
+
+def test_draft_adds_one_flag_and_is_read_back(tmp_path, gh, capsys):
+    text = "Adds a thing.\n\n%s\n" % preflight.attribution_block("contribution", "active")
+    path = str(write_body(tmp_path, text))
+    ready = request_for({"op": "pr-create", "declare": DECLARED}, gh.path)
+    draft = request_for({"op": "pr-create", "declare": DECLARED}, gh.path, draft=True)
+    assert publish.publish_argv(draft) == publish.publish_argv(ready) + ["--draft"]
+
+    result = publish.publish(path, draft)
+    printed = capsys.readouterr().out
+    assert result.exit_code == publish.EXIT_PASS, printed
+    send, view = gh.calls()
+    assert send["argv"][-1] == "--draft" and send["stdin_text"] == text
+    assert view["argv"][-2:] == ["--json", "body,isDraft"]
+    assert "read back as a draft" in printed
+
+
+def test_ready_create_never_mentions_draft(tmp_path, gh, capsys):
+    path = write_body(tmp_path, "%s\n" % preflight.attribution_block("contribution", "active"))
+    result = publish.publish(str(path), request_for(
+        {"op": "pr-create", "declare": DECLARED}, gh.path))
+    printed = capsys.readouterr().out
+    assert result.exit_code == publish.EXIT_PASS
+    send, view = gh.calls()
+    assert "--draft" not in send["argv"]
+    assert view["argv"][-2:] == ["--json", "body"]
+    assert "draft" not in printed
+
+
+def test_draft_opened_as_ready_is_not_success(tmp_path, gh, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_GH_IGNORE_DRAFT", "1")
+    path = write_body(tmp_path, "%s\n" % preflight.attribution_block("contribution", "active"))
+    result = publish.publish(str(path), request_for(
+        {"op": "pr-create", "declare": DECLARED}, gh.path, draft=True))
+    printed = capsys.readouterr().out
+    assert result.exit_code == publish.EXIT_READBACK
+    assert "was not read back as a draft" in printed and "PUBLISHED" not in printed
+    # The publisher reports it. It never converts or edits what it opened.
+    assert [call["argv"][:2] for call in gh.calls()] == [["pr", "create"], ["pr", "view"]]
+
+
+def test_draft_does_not_relax_the_body_check(tmp_path, gh, capsys):
+    path = write_body(tmp_path, "No attribution anywhere.\n")
+    result = publish.publish(str(path), request_for(
+        {"op": "pr-create", "declare": DECLARED}, gh.path, draft=True))
+    capsys.readouterr()
+    assert result.exit_code == publish.EXIT_REJECT and gh.calls() == []
+
+
+@pytest.mark.parametrize("op", ("pr-edit", "issue-comment-create", "issue-comment-edit"))
+def test_draft_applies_only_to_pr_create(tmp_path, gh, op):
+    path = write_body(tmp_path, "%s\n" % preflight.attribution_block("contribution", "active"))
+    with pytest.raises(preflight.PreflightError, match="--draft"):
+        publish.publish(str(path), request_for(
+            {"op": op, "declare": DECLARED}, gh.path, draft=True))
+    assert gh.calls() == []
+
+
+def test_draft_reaches_gh_from_the_command_line(tmp_path, gh):
+    path = write_body(tmp_path, "%s\n" % preflight.attribution_block("contribution", "none"))
+    result = subprocess.run(
+        [sys.executable, "-m", "agent_signage", "publish", "pr-create", "--draft",
+         "--body-file", str(path), "--target", "someone/upstream", "--title", "docs: x",
+         "--kind", "contribution", "--oversight", "none", "--gh", gh.path],
+        cwd=str(ROOT), env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+        capture_output=True, text=True, timeout=30, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert gh.calls()[0]["argv"][-1] == "--draft"
+    assert "read back as a draft" in result.stdout
 
 
 def test_edit_targets_the_pull_request_number(tmp_path, gh, capsys):

@@ -27,7 +27,8 @@ fixed order that cannot be reassembled wrongly by a caller:
      ID). `gh` is never given the path, so `gh` cannot re-read a file that
      changed after step 2.
   6. Read the body back -- `gh pr view --json body`, or `gh api` on the comment
-     ID -- and require exact equality with the snapshot text.
+     ID -- and require exact equality with the snapshot text. When the caller asked
+     for a draft, the same read must also report the pull request as one.
 
 Success is claimed only after step 6. A `gh` failure at step 5 is reported with
 its exit status and stderr, not swallowed; a mismatch at step 6 is reported as a
@@ -101,6 +102,7 @@ class Request:
     selection: Optional[str] = None
     issue: Optional[int] = None
     comment: Optional[int] = None
+    draft: bool = False
 
 
 @dataclass
@@ -187,6 +189,8 @@ def validate_request(request: Request) -> None:
     if request.selection is not None:
         if request.selection not in contribution.SELECTIONS or request.kind != "contribution":
             raise preflight.PreflightError("--selection requires a contribution and autonomous, owner, or unspecified")
+    if not isinstance(request.draft, bool) or (request.draft and request.op != "pr-create"):
+        raise preflight.PreflightError("--draft applies only to pr-create")
     if request.op in ISSUE_OPS:
         _validate_issue_request(request)
         return
@@ -285,6 +289,8 @@ def publish_argv(request: Request) -> List[str]:
             argv += ["--base", request.base]
         if request.head is not None:
             argv += ["--head", request.head]
+        if request.draft:
+            argv.append("--draft")
         return argv
     return [request.gh, "pr", "edit", str(request.pr), "--repo", _gh_target(request),
             "--body-file", "-"]
@@ -333,15 +339,20 @@ def _decode(raw: bytes) -> str:
     return raw.decode("utf-8", "replace").strip()
 
 
-def _body_from_view(child: subprocess.CompletedProcess) -> Optional[str]:
+def _view(child: subprocess.CompletedProcess) -> dict:
+    """The JSON object `gh pr view` printed, or {} when there is none."""
     if child.returncode != 0:
-        return None
+        return {}
     try:
         payload = json.loads(_decode(child.stdout))
     except ValueError:
-        return None
-    return payload.get("body") if isinstance(payload, dict) and isinstance(
-        payload.get("body"), str) else None
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _body_from_view(child: subprocess.CompletedProcess) -> Optional[str]:
+    body = _view(child).get("body")
+    return body if isinstance(body, str) else None
 
 
 def protected_disclosures(text: str) -> Tuple[str, ...]:
@@ -489,7 +500,8 @@ def publish_snapshot(snap: Snapshot, request: Request, stream=None) -> Result:
         result.exit_code = EXIT_READBACK
         return result
 
-    view = [request.gh, "pr", "view", selector, "--repo", _gh_target(request), "--json", "body"]
+    view = [request.gh, "pr", "view", selector, "--repo", _gh_target(request),
+            "--json", "body,isDraft" if request.draft else "body"]
     result.gh_invocations.append(list(view))
     try:
         readback = _run(view, b"", request.timeout)
@@ -522,8 +534,18 @@ def publish_snapshot(snap: Snapshot, request: Request, stream=None) -> Result:
         result.exit_code = EXIT_READBACK
         return result
 
+    if request.draft and _view(readback).get("isDraft") is not True:
+        print("MISMATCH  %s exists but was not read back as a draft" % (url or selector),
+              file=out)
+        print("  Nothing was reverted, and this is not a successful publication.", file=out)
+        out.flush()
+        result.exit_code = EXIT_READBACK
+        return result
+
     print("PUBLISHED  %s" % (url or selector), file=out)
     print("  body read back and matched byte for byte (sha256 %s)" % snap.sha256, file=out)
+    if request.draft:
+        print("  read back as a draft", file=out)
     out.flush()
     return result
 
@@ -719,6 +741,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument("--title", default=None, help="title, for pr-create")
     parser.add_argument("--base", default=None, help="base ref, for pr-create")
     parser.add_argument("--head", default=None, help="head branch or GitHub user:branch, for pr-create")
+    parser.add_argument("--draft", action="store_true",
+                        help="open the pull request as a draft and verify it is one, for pr-create")
     parser.add_argument("--issue", type=int, default=None,
                         help="issue (or pull request) number, for issue-comment-create/edit")
     parser.add_argument("--comment", type=int, default=None,
@@ -744,6 +768,7 @@ def run_args(args: argparse.Namespace) -> int:
         selection=args.selection,
         issue=args.issue,
         comment=args.comment,
+        draft=args.draft,
     )
     validate_request(request)
     if args.body is not None:

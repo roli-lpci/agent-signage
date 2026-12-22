@@ -137,7 +137,9 @@ $ echo $?
 | `1` | artifact rejected — no mutating `gh` child was started; edit preservation may make one read-only view call |
 | `2` | input rejected — no `gh` child was started |
 | `3` | a `gh` child failed; its status and stderr are reported (a failed `pr-edit`/`issue-comment-edit` pre-read exits here with no update attempted) |
-| `4` | `gh` succeeded but the published body could not be verified |
+| `4` | `gh` succeeded but the published body, or a requested draft state, could not be verified |
+
+`pr-create --draft` opens a draft and requires the readback to report `isDraft`.
 
 Call it *instead of* your own `gh pr create` / `gh pr edit` / `gh issue comment`, not before one. That is the whole
 difference from the prepare-only design this replaced: a prepared argv handed back to a caller
