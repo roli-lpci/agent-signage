@@ -22,6 +22,10 @@ Release 0.2.1 does not include the Copilot hook yet, so the first line installs 
 source. It replaces any copy that pip installed in the same Python environment. Keep
 `--force-reinstall`. The source is also numbered 0.2.1, so without it pip keeps the old copy.
 
+If you installed with Homebrew, create and activate a virtual environment first. If you
+installed in a virtual environment, activate it before starting Copilot so it can find
+`agent-signage-copilot-hook`.
+
 If the `hermes-labs` marketplace is already registered, refresh it with
 `copilot plugin marketplace update hermes-labs`. If the older catalog installed
 the Claude Code plugin in Copilot, run `copilot plugin uninstall agent-signage`,

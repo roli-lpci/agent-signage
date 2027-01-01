@@ -655,6 +655,9 @@ agent-signage install-codex-stale-check
 
 The first line replaces the copy that pip installed in the same Python environment. Keep
 `--force-reinstall`. The source is also numbered 0.2.1, so without it pip keeps the old copy.
+Run this in the environment you plan to keep. The hook stores that Python's path, so moving or
+deleting the environment breaks it. If you installed with Homebrew, create and activate a
+virtual environment first. Your Homebrew copy stays unchanged.
 
 This adds a separate `PreToolUse` matcher for `apply_patch`. The hook reads explicit file
 headers from Codex's patch command and passes those paths through the ordinary stale-check.
