@@ -13,10 +13,14 @@ Driven by the environment so one script covers every case:
   FAKE_GH_NO_URL     `pr create` prints no URL; an api comment write prints no JSON
   FAKE_GH_VIEW_BODY  `pr view` / an api comment read returns this body instead
   FAKE_GH_VIEW_FAIL  `pr view` / an api comment read exits non-zero
+  FAKE_GH_IGNORE_DRAFT  `pr create --draft` opens a ready pull request instead
   FAKE_GH_MUTATE_PATH rewrite this path when the publishing child starts
   FAKE_GH_LOGIN      login printed by `api user` (default roli-lpci)
   FAKE_GH_COMMENT_LOGIN      author login of issue comments (default roli-lpci)
   FAKE_GH_COMMENT_ISSUE_URL  issue_url of a read comment instead of the stored one
+
+`pr view` returns only the fields named by `--json`, as gh does. FAKE_GH_STORE.draft
+exists once `pr create` has opened a draft.
 
 `api` issue comments live in FAKE_GH_STORE (body) and FAKE_GH_STORE.issue (the
 issue_url recorded at creation; a comment never created reads as issue 7).
@@ -63,6 +67,9 @@ def main() -> int:
         if store:
             with open(store, "wb") as fh:
                 fh.write(payload)
+            if "--draft" in argv and not os.environ.get("FAKE_GH_IGNORE_DRAFT"):
+                with open(store + ".draft", "w", encoding="utf-8"):
+                    pass
         if not os.environ.get("FAKE_GH_NO_URL"):
             sys.stdout.write(URL + "\n")
         return 0
@@ -75,7 +82,9 @@ def main() -> int:
         if body is None and store and os.path.exists(store):
             with open(store, "rb") as fh:
                 body = fh.read().decode("utf-8", "replace")
-        sys.stdout.write(json.dumps({"body": body or ""}) + "\n")
+        record = {"body": body or "", "isDraft": os.path.exists((store or "") + ".draft")}
+        wanted = argv[argv.index("--json") + 1].split(",")
+        sys.stdout.write(json.dumps({name: record[name] for name in wanted}) + "\n")
         return 0
 
     if argv[:1] == ["api"]:

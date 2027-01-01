@@ -13,6 +13,9 @@ once it reaches 1.0. Before 1.0, minor version bumps may include breaking change
   deterministic `agent-signage preflight` command on a repository-relative
   Markdown body, and exposes the checked body SHA-256. The action never
   publishes or edits a GitHub object.
+- `agent-signage publish pr-create --draft` opens the pull request as a draft through the same
+  checks and requires the readback to report `isDraft`. Without the flag, the `gh` commands are
+  unchanged.
 
 ## [0.2.1] - 2026-09-12
 
