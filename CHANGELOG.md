@@ -8,7 +8,13 @@ once it reaches 1.0. Before 1.0, minor version bumps may include breaking change
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-01
+
 ### Added
+- A GitHub Copilot CLI plugin and its `agent-signage-copilot-hook` command, which report measured
+  signs after successful `view`, `edit` and `create` operations.
+- `agent-signage install-codex-stale-check`: an opt-in, passive stale check before Codex runs
+  `apply_patch`.
 - A composite GitHub Action that installs this checkout, runs the existing
   deterministic `agent-signage preflight` command on a repository-relative
   Markdown body, and exposes the checked body SHA-256. The action never
@@ -21,6 +27,8 @@ once it reaches 1.0. Before 1.0, minor version bumps may include breaking change
 - `agent-signage install` updates an existing `<python> -m agent_signage` entry that names another
   Python. Before, it said there was nothing to do, or added a second entry. A customised entry is
   left unchanged and reported.
+- Session and acknowledgement stamps are named by repository. An acknowledgement made with 0.2.1 or
+  earlier is not recognised any more, so a sign you silenced can speak once more.
 
 ### Fixed
 - **The Claude Code hook works from a virtual environment.** `agent-signage install` wrote
@@ -35,6 +43,11 @@ once it reaches 1.0. Before 1.0, minor version bumps may include breaking change
 
   The path belongs to one machine. If you commit a project's `.claude/settings.json`, pass the
   command your team should share with `--command`.
+- `state.clear(repo=...)` removes only that repository's stamps. Before, it removed every
+  repository's. The `agent-signage clear` command still clears everything.
+- `doctor` evaluates a repository with no tracked files instead of calling its silence unexpected.
+- The `publish --selection` rejection message links to the public policy instead of a path on a
+  maintainer's machine.
 
 ## [0.2.1] - 2026-09-12
 

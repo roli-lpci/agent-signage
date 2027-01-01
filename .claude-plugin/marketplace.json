@@ -11,7 +11,7 @@
     {
       "name": "agent-signage",
       "description": "A PreToolUse hook that reports actionable git-state facts before file operations.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "source": "./claude-plugin",
       "category": "development",
       "homepage": "https://github.com/roli-lpci/agent-signage"
