@@ -645,11 +645,16 @@ does not run a new non-managed hook before that trust step. The installer prints
 backup or removal recovery path. The configuration is not retroactive: an already-running task
 that loaded hooks before installation remains uncovered until that restart and trust step.
 
-Codex CLI and Desktop users can also opt into a passive stale-check before `apply_patch`:
+Codex CLI and Desktop users can also opt into a passive stale-check before `apply_patch`.
+Release 0.2.1 does not have this command yet, so install the current source first:
 
 ```bash
+pip install --force-reinstall git+https://github.com/roli-lpci/agent-signage.git
 agent-signage install-codex-stale-check
 ```
+
+The first line replaces the copy that pip installed in the same Python environment. Keep
+`--force-reinstall`. The source is also numbered 0.2.1, so without it pip keeps the old copy.
 
 This adds a separate `PreToolUse` matcher for `apply_patch`. The hook reads explicit file
 headers from Codex's patch command and passes those paths through the ordinary stale-check.
