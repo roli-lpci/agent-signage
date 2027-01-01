@@ -82,10 +82,10 @@ Requires Python 3.9+ and `git` on `PATH`. No package dependencies.
 pip install agent-signage
 ```
 
-Or from source:
+Or from source, which also replaces a copy that pip already installed:
 
 ```bash
-pip install git+https://github.com/roli-lpci/agent-signage.git
+pip install --force-reinstall git+https://github.com/roli-lpci/agent-signage.git
 ```
 
 ### Claude Code
@@ -756,7 +756,7 @@ current-session non-enforcement observation, is in
 
 ## Status and limitations
 
-`0.2.0` — early, and honest about it. Six signs, tested over real synthetic git repositories,
+`0.2.1` — early, and honest about it. Six signs, tested over real synthetic git repositories,
 in production use at Hermes Labs. The sign registry is stable and extensible.
 
 Limits worth knowing before you adopt:
