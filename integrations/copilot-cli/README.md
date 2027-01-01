@@ -13,10 +13,18 @@ Install the agent-signage Python package first, then register the Hermes Labs
 marketplace and install the plugin:
 
 ```bash
-python3 -m pip install --upgrade git+https://github.com/roli-lpci/agent-signage.git
+python3 -m pip install --force-reinstall git+https://github.com/roli-lpci/agent-signage.git
 copilot plugin marketplace add roli-lpci/agent-signage
 copilot plugin install agent-signage@hermes-labs
 ```
+
+Release 0.2.1 does not include the Copilot hook yet, so the first line installs the current
+source. It replaces any copy that pip installed in the same Python environment. Keep
+`--force-reinstall`. The source is also numbered 0.2.1, so without it pip keeps the old copy.
+
+If you installed with Homebrew, create and activate a virtual environment first. If you
+installed in a virtual environment, activate it before starting Copilot so it can find
+`agent-signage-copilot-hook`.
 
 If the `hermes-labs` marketplace is already registered, refresh it with
 `copilot plugin marketplace update hermes-labs`. If the older catalog installed

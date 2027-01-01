@@ -82,10 +82,10 @@ Requires Python 3.9+ and `git` on `PATH`. No package dependencies.
 pip install agent-signage
 ```
 
-Or from source:
+Or from source, which also replaces a copy that pip already installed:
 
 ```bash
-pip install git+https://github.com/roli-lpci/agent-signage.git
+pip install --force-reinstall git+https://github.com/roli-lpci/agent-signage.git
 ```
 
 ### Claude Code
@@ -645,11 +645,19 @@ does not run a new non-managed hook before that trust step. The installer prints
 backup or removal recovery path. The configuration is not retroactive: an already-running task
 that loaded hooks before installation remains uncovered until that restart and trust step.
 
-Codex CLI and Desktop users can also opt into a passive stale-check before `apply_patch`:
+Codex CLI and Desktop users can also opt into a passive stale-check before `apply_patch`.
+Release 0.2.1 does not have this command yet, so install the current source first:
 
 ```bash
+pip install --force-reinstall git+https://github.com/roli-lpci/agent-signage.git
 agent-signage install-codex-stale-check
 ```
+
+The first line replaces the copy that pip installed in the same Python environment. Keep
+`--force-reinstall`. The source is also numbered 0.2.1, so without it pip keeps the old copy.
+Run this in the environment you plan to keep. The hook stores that Python's path, so moving or
+deleting the environment breaks it. If you installed with Homebrew, create and activate a
+virtual environment first. Your Homebrew copy stays unchanged.
 
 This adds a separate `PreToolUse` matcher for `apply_patch`. The hook reads explicit file
 headers from Codex's patch command and passes those paths through the ordinary stale-check.
@@ -751,7 +759,7 @@ current-session non-enforcement observation, is in
 
 ## Status and limitations
 
-`0.2.0` — early, and honest about it. Six signs, tested over real synthetic git repositories,
+`0.2.1` — early, and honest about it. Six signs, tested over real synthetic git repositories,
 in production use at Hermes Labs. The sign registry is stable and extensible.
 
 Limits worth knowing before you adopt:
