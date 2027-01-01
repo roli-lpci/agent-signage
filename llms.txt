@@ -11,7 +11,7 @@ Primary CLI:
 Install:
 - `pip install agent-signage`, then `agent-signage install` (Claude Code) or wire the printed hook entry into any harness.
 - Claude Code plugin, listed in the Hermes Labs marketplace as `agent-signage`:
-  `claude plugin marketplace add roli-lpci/agent-signage` then `claude plugin install agent-signage@hermes-labs`.
+  `claude plugin marketplace add hermes-labs-ai/plugins` then `claude plugin install agent-signage@hermes-labs`.
 - From a clone, for one session, nothing installed: `claude --plugin-dir claude-plugin`.
 - Any other harness: it is a subprocess that reads tool-call JSON on stdin and writes `additionalContext` JSON or nothing on stdout.
 

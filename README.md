@@ -118,9 +118,12 @@ marketplace. The plugin bundles its dependency-free runtime, so this path does
 not require a separate `pip install`:
 
 ```bash
-claude plugin marketplace add roli-lpci/agent-signage
+claude plugin marketplace add hermes-labs-ai/plugins
 claude plugin install agent-signage@hermes-labs
 ```
+
+If this fails with `Cannot add marketplace "hermes-labs"`, follow [these two steps](https://github.com/hermes-labs-ai/plugins#if-you-added-hermes-labs-from-another-repository).
+Do not remove the old marketplace. That uninstalls its plugins.
 
 Or load it straight from a clone, for that session only, with nothing installed:
 
