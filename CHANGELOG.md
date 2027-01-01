@@ -14,6 +14,28 @@ once it reaches 1.0. Before 1.0, minor version bumps may include breaking change
   Markdown body, and exposes the checked body SHA-256. The action never
   publishes or edits a GitHub object.
 
+### Changed
+- `agent-signage doctor` runs the configured Claude Code hook command and exits 1 when it fails.
+  Before, it exited 0 as long as an entry existed. A script that relies on that exit code can now
+  see a failure it did not see before.
+- `agent-signage install` updates an existing `<python> -m agent_signage` entry that names another
+  Python. Before, it said there was nothing to do, or added a second entry. A customised entry is
+  left unchanged and reported.
+
+### Fixed
+- **The Claude Code hook works from a virtual environment.** `agent-signage install` wrote
+  `python3 -m agent_signage`. When the package was in a virtual environment and `python3` was
+  another Python, the hook failed with `No module named agent_signage` and no sign reached the
+  agent, while `doctor` looked healthy. `install` now writes the full path of the Python that runs
+  it, and Homebrew's `opt` path instead of the versioned one.
+
+  **If you installed the hook with 0.2.1 or earlier, run `agent-signage install` once more after
+  upgrading.** Upgrading alone does not change your settings file. `agent-signage doctor` tells you
+  whether you are affected. The Claude Code plugin is not affected.
+
+  The path belongs to one machine. If you commit a project's `.claude/settings.json`, pass the
+  command your team should share with `--command`.
+
 ## [0.2.1] - 2026-09-12
 
 Everything below landed after the `v0.2.0` tag (commits `443f25a`..`8162969`, none an ancestor of

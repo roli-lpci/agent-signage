@@ -17,7 +17,7 @@ import pytest
 from conftest import commit, git
 
 from agent_signage import __main__ as cli
-from agent_signage import doctor, gitfacts, more_signs, signs, state  # noqa: F401
+from agent_signage import claude_hook, doctor, gitfacts, more_signs, signs, state  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("isolated_state")
 
@@ -33,10 +33,12 @@ def no_settings(monkeypatch, tmp_path):
 
 @pytest.fixture
 def wired(monkeypatch, tmp_path):
+    """A hook that runs: this interpreter, with the source tree importable."""
+    monkeypatch.setenv("PYTHONPATH", os.path.dirname(os.path.dirname(doctor.__file__)))
     p = tmp_path / "settings.json"
     p.write_text(json.dumps({"hooks": {"PreToolUse": [{
         "matcher": "Read|Edit",
-        "hooks": [{"type": "command", "command": "python3 -m agent_signage", "timeout": 8}],
+        "hooks": [{"type": "command", "command": claude_hook.default_command(), "timeout": 30}],
     }]}}))
     monkeypatch.setattr(doctor, "SETTINGS_PATHS", (str(p),))
     return p
@@ -207,7 +209,8 @@ def test_speaks_when_behind_with_no_tracked_files(tmp_path, wired):
     facts = doctor.collect(str(clone))
     assert facts["sample"] is None, "fixture must have no tracked files"
 
-    lines, _ok = doctor.report(str(clone), runs=FAST)
+    lines, ok = doctor.report(str(clone), runs=FAST)
+    assert ok is True, "the configured hook speaks for a directory too"
     body = "\n".join(lines)
     assert "stale_checkout           SPEAKS" in body
     assert "unexpected" not in body

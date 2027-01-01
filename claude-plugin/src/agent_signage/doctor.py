@@ -11,6 +11,7 @@ exactly like a hook that has nothing to report.
 `doctor` answers the question directly, for one repository, from measurements:
 
   * is the hook wired into a settings file at all, and with what matcher
+  * does the command written there actually run, outside this environment
   * what git actually says about this repository right now
   * for every registered sign: does it speak here, and if not, which measured
     fact makes it quiet
@@ -25,14 +26,16 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import __version__, gitfacts, more_signs, signs, state
+from . import __version__, claude_hook, gitfacts, more_signs, signs, state
 
 # Settings files Claude Code reads, in the order it merges them.
 SETTINGS_PATHS = (
@@ -57,6 +60,8 @@ def _installs() -> List[Dict[str, Any]]:
     found = []
     for raw in SETTINGS_PATHS:
         path = os.path.abspath(os.path.expanduser(raw))
+        if any(i["settings"] == path for i in found):
+            continue  # run from the home directory, both spellings are one file
         try:
             with open(path) as fh:
                 data = json.load(fh)
@@ -88,8 +93,97 @@ def _installs() -> List[Dict[str, Any]]:
                         "matcher": group.get("matcher", ""),
                         "command": cmd,
                         "timeout": h.get("timeout"),
+                        "from_project": not os.path.isabs(os.path.expanduser(raw)),
                     })
     return found
+
+
+def _may_run(install: Dict[str, Any]) -> bool:
+    """Whether `doctor` may execute this entry.
+
+    The user's own settings: yes. A project's settings file came with the
+    repository and can hold any command, and inspecting a repository must not
+    run what it brings along. From there only the two commands `install` itself
+    has written are run. A command that needs the project directory Claude Code
+    supplies is not judged without it.
+    """
+    command = install["command"]
+    if "CLAUDE_PROJECT_DIR" in command:
+        return False
+    if os.name == "nt" and not claude_hook.is_plain(command):
+        return False  # needs the shell Claude Code picks, which is not known here
+    return (not install["from_project"] or command == claude_hook.default_command()
+            or command == "python3 -m agent_signage")
+
+
+def check_hook(install: Dict[str, Any], target: str, expect_sign: bool) -> Optional[str]:
+    """Run a configured hook command as written. Returns what is wrong, or None.
+
+    The harness starts the hook from its own environment, so what this process
+    has and the harness may not is taken away first: an activated virtual
+    environment on PATH is exactly what makes `python3 -m agent_signage` look
+    healthy here and fail there. It runs in an empty directory, so the result
+    does not depend on where `doctor` was started, and with its own state
+    directory, so it leaves no stamps.
+    """
+    command = install["command"]
+    env = dict(os.environ)
+    env["AGENT_SIGNAGE_NO_FETCH"] = "1"
+    if sys.prefix != sys.base_prefix:
+        env.pop("VIRTUAL_ENV", None)
+        own = os.path.realpath(os.path.join(sys.prefix, "Scripts" if os.name == "nt" else "bin"))
+        env["PATH"] = os.pathsep.join(
+            p for p in env.get("PATH", "").split(os.pathsep) if os.path.realpath(p) != own)
+    payload = json.dumps({
+        "session_id": "doctor-hook-%d" % os.getpid(),
+        "tool_name": "Edit",
+        "tool_input": {"file_path": target},
+    }).encode()
+    timeout = install["timeout"]
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        timeout = 60
+
+    scratch = tempfile.mkdtemp(prefix="agent-signage-doctor-")
+    env["AGENT_SIGNAGE_STATE_DIR"] = os.path.join(scratch, "state")
+    argv = shlex.split(command) if os.name == "nt" else ["/bin/sh", "-c", command]
+    try:
+        proc = subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env=env, cwd=scratch, start_new_session=True,
+        )
+        try:
+            out, err = proc.communicate(payload, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # The whole group: a child of the shell would keep the pipes open.
+            if os.name == "nt":
+                proc.kill()
+            else:
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            return "no answer within its %g second timeout" % timeout
+    except OSError as exc:
+        return str(exc)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+    if proc.returncode != 0:
+        lines = err.decode("utf-8", "replace").strip().splitlines()
+        return "exit %d%s" % (proc.returncode, ": " + lines[-1][:300] if lines else "")
+    if expect_sign and claude_hook.is_plain(command) and b"additionalContext" not in out:
+        return "it ran but said nothing, although a sign speaks here"
+    return None
+
+
+def _advice(install: Dict[str, Any]) -> str:
+    """The next step for an entry that does not work. It has to be one that helps."""
+    command, path = install["command"], install["settings"]
+    if command == claude_hook.default_command():
+        return "It already uses this Python. Run the command above by hand to see why."
+    if not claude_hook.is_plain(command):
+        return "install does not change a customised entry. Correct or delete it in that file."
+    default = os.path.abspath(os.path.expanduser(SETTINGS_PATHS[0]))
+    where = "" if path == default else " --settings %s" % shlex.quote(path)
+    return "Run: agent-signage install%s" % where
 
 
 def _sample_file(root: str, given: str) -> Optional[str]:
@@ -301,9 +395,11 @@ def _line(label: str, value: str) -> str:
 
 
 def report(target: str, runs: int = TIMING_RUNS) -> Tuple[List[str], bool]:
-    """Render the report. Returns (lines, everything_looks_wired)."""
+    """Render the report. Returns (lines, wired_and_running)."""
     out: List[str] = ["agent-signage %s" % __version__, ""]
     f = collect(target)
+    speaking = evaluate_here(f)
+    broken = False
 
     out.append("install")
     if f["installs"]:
@@ -311,6 +407,16 @@ def report(target: str, runs: int = TIMING_RUNS) -> Tuple[List[str], bool]:
             out.append(_line("settings", i["settings"]))
             out.append(_line("matcher", i["matcher"] or "(none -- matches every tool)"))
             out.append(_line("command", i["command"]))
+            if not _may_run(i):
+                out.append(_line("hook check", "not run -- doctor does not start this command; try it by hand"))
+                continue
+            problem = check_hook(i, f.get("sample") or f["root"] or f["target"], bool(speaking))
+            if problem is None:
+                out.append(_line("hook check", "ok -- the command runs"))
+            else:
+                broken = True
+                out.append(_line("hook check", "FAILED -- %s" % problem))
+                out.append(_line("", "-> this entry delivers no signs. %s" % _advice(i)))
     else:
         out.append(_line("settings", "no PreToolUse hook naming agent-signage was found in:"))
         for p in SETTINGS_PATHS:
@@ -323,7 +429,7 @@ def report(target: str, runs: int = TIMING_RUNS) -> Tuple[List[str], bool]:
         out.append(_line("", "%s is not inside a git repository." % f["target"]))
         out.append(_line("", "Every sign is git-derived, so all of them are quiet here"))
         out.append(_line("", "by design. This is not a fault."))
-        return out, bool(f["installs"])
+        return out, bool(f["installs"]) and not broken
 
     out.append("repository")
     out.append(_line("root", f["root"]))
@@ -349,8 +455,9 @@ def report(target: str, runs: int = TIMING_RUNS) -> Tuple[List[str], bool]:
     out.append(_line("sampled file", f["sample"] or "(no tracked file found)"))
     out.append("")
 
-    speaking = evaluate_here(f)
     out.append("signs")
+    if broken:
+        out.append("  Measured by doctor itself. The failing hook above does not deliver them.")
     for sid in signs.registered():
         if sid in speaking:
             out.append("  %-24s SPEAKS" % sid)
@@ -381,4 +488,4 @@ def report(target: str, runs: int = TIMING_RUNS) -> Tuple[List[str], bool]:
     out.append("state")
     out.append(_line("directory", d))
     out.append(_line("stamps", "%d  (clear with: agent-signage clear)" % stamps))
-    return out, bool(f["installs"])
+    return out, bool(f["installs"]) and not broken

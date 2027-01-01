@@ -99,15 +99,23 @@ agent-signage selftest    # asserts the runtime guarantees, no repo needed
 
 `agent-signage install` mutates your Claude Code settings file
 (`~/.claude/settings.json` by default): it adds a `PreToolUse` hook entry and
-keeps a timestamped backup of what was there before. Re-running it is
-idempotent — it recognizes an existing entry and makes no further change.
+keeps a timestamped backup of what was there before. The entry starts the Python
+that ran `install`, by its full path, so it also works when that Python belongs to a
+virtual environment, pipx or `uv tool`. Re-running it is idempotent — it recognizes an
+existing entry and makes no further change. If the entry names another Python,
+it is updated in place.
+
+Run it again after you move or recreate the environment. Entries written by 0.2.1 and
+earlier say `python3 -m agent_signage`, which fails when `python3` does not have the package.
+Running `install` again repairs them.
+Do not run `install` through `uvx`: it would record a path in uv's cache, which can be cleaned.
 
 ```bash
 agent-signage install    # writes the hook entry for you
 ```
 
-Read back exactly what got wired, and what it costs in this repo. This is
-also read-only:
+Read back exactly what got wired, whether that command runs, and what it costs in
+this repo. This is also read-only:
 
 ```bash
 agent-signage doctor      # what is live, what is inert, and what it costs here
@@ -139,7 +147,8 @@ The native Copilot CLI plugin reports measured signs after successful `view`,
 `edit`, or `create` operations. Its [installation and timing details](integrations/copilot-cli/README.md)
 explain the Python package prerequisite and why this uses `postToolUse`.
 
-Or add it yourself to `~/.claude/settings.json`:
+Or add it yourself to `~/.claude/settings.json`. Here `python3` must be a Python that
+has the package. If it is not, write that Python's full path instead:
 
 ```json
 {
@@ -295,8 +304,8 @@ agent-signage doctor path/to/file # a specific file
 ```
 
 It reports whether a hook entry naming this package exists in any settings file Claude Code
-reads, what git says about the repository right now, and — for each of the six signs — whether
-it speaks here or the measured reason it does not:
+reads, whether the command in it runs, what git says about the repository right now, and — for
+each of the six signs — whether it speaks here or the measured reason it does not:
 
 ```
 signs
@@ -311,8 +320,13 @@ signs
 
 `no upstream is configured for main — nothing to compare against` is the answer worth knowing:
 it means `stale_checkout` is inert in that repo and no amount of drift will produce a sign.
-`doctor` exits non-zero only when it finds no hook entry, and it has no side effects — it
-writes no stamps and never fetches.
+`doctor` exits non-zero when it finds no hook entry or when the command in one fails, and it has
+no side effects — it writes no stamps and never fetches.
+
+To check the command, `doctor` runs it as written, with a sample payload and without the virtual
+environment `doctor` itself runs in. A failure shows the error and what to do about it. From a
+project's own `.claude/settings.json` it runs only the commands `install` writes. Any other command
+there, and any command that uses `CLAUDE_PROJECT_DIR`, is listed as not run.
 
 ## Acknowledging
 

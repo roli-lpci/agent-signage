@@ -224,9 +224,9 @@ def _cmd_doctor(args) -> int:
     """Explain this repository: what is wired, what speaks, what it costs.
 
     Exit status is about the *install*, not about the repository: a repo with
-    nothing wrong is the expected case and is not a failure. Only a missing hook
-    entry -- the state where silence is misleading rather than informative --
-    exits non-zero.
+    nothing wrong is the expected case and is not a failure. A missing hook
+    entry, or one whose command fails -- the states where silence is misleading
+    rather than informative -- exit non-zero.
     """
     from . import doctor
 
@@ -287,13 +287,17 @@ _MATCHER = "Read|Edit|Write|NotebookEdit|Grep|Glob"
 def _cmd_install(args) -> int:
     """Add the PreToolUse entry to a Claude Code settings file.
 
-    Idempotent: re-running never duplicates the entry. Writes a timestamped
-    backup first, because this edits a file the user did not write.
+    Idempotent: re-running never duplicates the entry. An entry an earlier
+    `install` wrote for another Python is pointed at this one, in place. Writes
+    a timestamped backup first, because this edits a file the user did not write.
     """
     import json
     import shutil
     import time as _t
 
+    from . import claude_hook
+
+    command = args.command or claude_hook.default_command()
     path = os.path.expanduser(args.settings)
     data = {}
     if os.path.exists(path):
@@ -309,7 +313,7 @@ def _cmd_install(args) -> int:
 
     entry = {
         "matcher": _MATCHER,
-        "hooks": [{"type": "command", "command": args.command, "timeout": args.timeout}],
+        "hooks": [{"type": "command", "command": command, "timeout": args.timeout}],
     }
 
     hooks = data.setdefault("hooks", {})
@@ -318,10 +322,21 @@ def _cmd_install(args) -> int:
         print("hooks.PreToolUse in %s is not a list" % path, file=sys.stderr)
         return 1
 
-    for group in pre:
-        for h in (group or {}).get("hooks", []):
-            if isinstance(h, dict) and args.command in str(h.get("command", "")):
-                print("already installed in %s - nothing to do" % path)
+    handlers = [h for group in pre if isinstance(group, dict)
+                for h in (group.get("hooks") or [])
+                if isinstance(h, dict) and isinstance(h.get("command"), str)]
+    present = any(h["command"] == command for h in handlers)
+    outdated = [h for h in handlers
+                if h["command"] != command and claude_hook.is_plain(h["command"])]
+    if present and not outdated:
+        print("already installed in %s - nothing to do" % path)
+        return 0
+    if not present and not outdated and args.command is None:
+        for h in handlers:
+            if claude_hook.is_customised(h["command"]):
+                print("%s already has a customised entry - left unchanged" % path)
+                print("  command   %s" % h["command"])
+                print("Check it with: agent-signage doctor")
                 return 0
 
     if os.path.exists(path):
@@ -333,16 +348,25 @@ def _cmd_install(args) -> int:
         if parent:
             os.makedirs(parent, exist_ok=True)
 
-    pre.append(entry)
+    replaced = [h["command"] for h in outdated]
+    for h in outdated:
+        h["command"] = command
+    if not replaced:
+        pre.append(entry)
     tmp = path + ".tmp"
     with open(tmp, "w") as fh:
         json.dump(data, fh, indent=2)
         fh.write("\n")
     os.replace(tmp, path)
 
-    print("installed   %s" % path)
-    print("  matcher   %s" % _MATCHER)
-    print("  command   %s" % args.command)
+    if replaced:
+        print("updated     %s" % path)
+        for old in replaced:
+            print("  was       %s" % old)
+    else:
+        print("installed   %s" % path)
+        print("  matcher   %s" % _MATCHER)
+    print("  command   %s" % command)
     print("\nRemove it by deleting that entry, or restore the backup above.")
     return 0
 
@@ -606,7 +630,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     i = sub.add_parser("install", help="add the hook to a Claude Code settings file")
     i.add_argument("--settings", default="~/.claude/settings.json")
-    i.add_argument("--command", default="python3 -m agent_signage")
+    i.add_argument("--command", default=None,
+                   help="hook command (defaults to this installation's interpreter)")
     i.add_argument("--timeout", type=int, default=8)
     i.set_defaults(func=_cmd_install)
 
